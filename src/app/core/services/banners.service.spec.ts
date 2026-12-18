@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { vi } from 'vitest';
+import { SKIP_ERROR_TOAST } from '../interceptors/error-toast.interceptor';
 import { Banner } from '../models/banner.model';
 import { BannersService } from './banners.service';
 
@@ -283,6 +284,88 @@ describe('BannersService', () => {
       httpMock.expectNone(`${API}/b-2/image`);
       httpMock.expectNone(`${API}/send`);
       httpMock.expectNone(API);
+    });
+  });
+
+  describe('loadAll', () => {
+    const pageReq = (page: number) =>
+      httpMock.expectOne((r) => r.url === API && r.params.get('page') === String(page));
+
+    it('collects every page, newest first, asking with the same page/limit params as a normal load', () => {
+      service.loadAll();
+      expect(service.loading()).toBe(true);
+
+      const first = pageReq(1);
+      expect(first.request.params.keys().sort()).toEqual(['limit', 'page']);
+      expect(first.request.params.get('limit')).toBe('20');
+      first.flush({ items: [makeBanner({ id: 'a' }), makeBanner({ id: 'b' })], total: 5, page: 1, limit: 2 });
+
+      // Pages 2 and 3 come back in the "wrong" order - the list still follows the pages.
+      const second = pageReq(2);
+      const third = pageReq(3);
+      third.flush({ items: [makeBanner({ id: 'e' })], total: 5, page: 3, limit: 2 });
+      expect(service.loading()).toBe(true);
+      second.flush({ items: [makeBanner({ id: 'c' }), makeBanner({ id: 'd' })], total: 5, page: 2, limit: 2 });
+
+      expect(service.banners().map((b) => b.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(service.total()).toBe(5);
+      expect(service.loading()).toBe(false);
+      expect(service.failed()).toBe(false);
+    });
+
+    it('is a single request when everything fits on the first page', () => {
+      service.loadAll();
+      pageReq(1).flush({ items: [makeBanner()], total: 1, page: 1, limit: 20 });
+
+      expect(service.banners()).toHaveLength(1);
+      expect(service.loading()).toBe(false);
+    });
+
+    it('lists a banner once even when a new arrival moved it to the next page meanwhile', () => {
+      service.loadAll();
+      pageReq(1).flush({ items: [makeBanner({ id: 'a' }), makeBanner({ id: 'b' })], total: 4, page: 1, limit: 2 });
+      pageReq(2).flush({ items: [makeBanner({ id: 'b' }), makeBanner({ id: 'c' })], total: 4, page: 2, limit: 2 });
+
+      expect(service.banners().map((b) => b.id)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('does not set the loading state on a silent load, only the refreshing one', () => {
+      service.loadAll({ silent: true });
+      expect(service.loading()).toBe(false);
+      expect(service.refreshing()).toBe(true);
+
+      pageReq(1).flush({ items: [], total: 0, page: 1, limit: 20 });
+      expect(service.refreshing()).toBe(false);
+    });
+
+    it('fails as a whole when a later page fails, keeping the earlier list untouched', () => {
+      service.banners.set([makeBanner({ id: 'old' })]);
+      service.loadAll();
+      pageReq(1).flush({ items: [makeBanner({ id: 'a' })], total: 4, page: 1, limit: 2 });
+      pageReq(2).flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+
+      expect(service.failed()).toBe(true);
+      expect(service.loading()).toBe(false);
+      expect(service.banners().map((b) => b.id)).toEqual(['old']);
+    });
+
+    it('keeps the error toast for the first request only', () => {
+      service.loadAll();
+      const first = pageReq(1);
+      expect(first.request.context.get(SKIP_ERROR_TOAST)).toBe(false);
+      first.flush({ items: [], total: 4, page: 1, limit: 2 });
+
+      expect(pageReq(2).request.context.get(SKIP_ERROR_TOAST)).toBe(true);
+      httpMock.match((r) => r.url === API);
+    });
+
+    it('cancels a load still running when a newer one starts', () => {
+      service.loadAll();
+      const stale = pageReq(1);
+      service.load({ page: 2 });
+
+      expect(stale.cancelled).toBe(true);
+      httpMock.expectOne((r) => r.url === API).flush({ items: [], total: 0, page: 2, limit: 20 });
     });
   });
 });

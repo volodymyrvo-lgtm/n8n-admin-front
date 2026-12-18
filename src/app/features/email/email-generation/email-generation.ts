@@ -1,4 +1,5 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, OnDestroy, signal, viewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -43,8 +44,8 @@ type FormEntry = FieldSection | { kind: 'group'; group: EmailTemplateGroup };
  * the bonuses, added with a button and put in order by dragging - and watch
  * the compiled email on the right. The "MJML" tab edits the template's source itself; such edits live
  * in this page only (they don't change the file) and "Reset template"
- * brings the original back. The preview is only a preview for now: nothing
- * is sent or saved.
+ * brings the original back. The compiled email can be downloaded as an
+ * `.html` file; apart from that the page only previews: nothing is sent or saved.
  *
  * The email is shown in a sandboxed iframe (no scripts, nothing from the
  * page leaks in), and a compile that fails keeps the last good picture.
@@ -76,6 +77,9 @@ export class EmailGenerationComponent implements OnDestroy {
   protected readonly device = signal<Device>('desktop');
   protected readonly compiled = signal<MjmlCompileResult | null>(null);
   protected readonly compiling = signal(false);
+
+  /** The compiled email can be downloaded once it exists and isn't being rebuilt (so the file never lags behind the form). */
+  protected readonly canDownload = computed(() => !!this.compiled()?.html && !this.compiling());
 
   protected readonly sourceChanged = computed(() => this.source() !== this.originalSource());
 
@@ -113,6 +117,7 @@ export class EmailGenerationComponent implements OnDestroy {
     return entries;
   });
 
+  private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('preview');
@@ -263,6 +268,21 @@ export class EmailGenerationComponent implements OnDestroy {
 
   private reorder(group: EmailTemplateGroup, from: number, to: number): void {
     this.values.update((values) => ({ ...values, groups: { ...values.groups, [group.key]: moveItem(this.items(group), from, to) } }));
+  }
+
+  /** Saves the compiled email, exactly as it is in the preview, as `<template id>.html`. */
+  protected downloadHtml(): void {
+    const html = this.compiled()?.html;
+    const manifest = this.manifest();
+    if (!html || !manifest) {
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    const link = this.document.createElement('a');
+    link.href = url;
+    link.download = `${manifest.id}.html`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   protected resetValues(): void {

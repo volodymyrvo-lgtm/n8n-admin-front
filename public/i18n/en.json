@@ -778,7 +778,10 @@
         "size": "The file is larger than 10 MB.",
         "empty": "The file is empty."
       }
-    }
+    },
+    "showAll": "Show all",
+    "showPages": "Show pages",
+    "allShown": "Showing all {{count}} banners"
   },
   "emailGeneration": {
     "title": "Email Generation",
@@ -802,6 +805,7 @@
     "desktop": "Desktop",
     "mobile": "Mobile",
     "compiling": "Compiling…",
-    "dragHandle": "Reorder {{name}}: drag, or use the up and down arrow keys"
+    "dragHandle": "Reorder {{name}}: drag, or use the up and down arrow keys",
+    "downloadHtml": "Download HTML"
   }
 }

@@ -821,4 +821,109 @@ describe('BannersComponent', () => {
       expect(fixture.nativeElement.querySelector('app-banner-replace-dialog')).toBeNull();
     });
   });
+
+  describe('showing all banners without pages', () => {
+    async function setupAll(role: 'admin' | 'user' | 'reader' = 'user') {
+      await setup(undefined, role);
+      queryParams.next(convertToParamMap({ view: 'all' }));
+    }
+
+    /** Answers the three requests of a 5-banner list (2 per page). */
+    function flushAll(fixture: { detectChanges: () => void }) {
+      const page = (n: number) => httpMock.expectOne((r) => r.url === API && r.params.get('page') === String(n));
+      page(1).flush({ items: [makeBanner({ id: 'a' }), makeBanner({ id: 'b' })], total: 5, page: 1, limit: 2 });
+      page(2).flush({ items: [makeBanner({ id: 'c' }), makeBanner({ id: 'd' })], total: 5, page: 2, limit: 2 });
+      page(3).flush({ items: [makeBanner({ id: 'e' })], total: 5, page: 3, limit: 2 });
+      fixture.detectChanges();
+    }
+
+    it('loads every page and lists all banners with no pager, only a count', async () => {
+      await setupAll();
+      const fixture = TestBed.createComponent(BannersComponent);
+      fixture.detectChanges();
+      flushAll(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelectorAll('[data-testid="banner-card"]')).toHaveLength(5);
+      expect(el.querySelector('app-paginator')).toBeNull();
+      expect(el.querySelector('[data-testid="all-count"]')?.textContent).toContain('banners.allShown');
+      expect(el.querySelector('[data-testid="toggle-view"]')?.textContent?.trim()).toBe('banners.showPages');
+    });
+
+    it('offers "Show all" in the paged view once there is more than one page, and not before', async () => {
+      await setup();
+      const fixture = create([makeBanner()], { total: 41 });
+      expect(fixture.nativeElement.querySelector('[data-testid="toggle-view"]')?.textContent?.trim()).toBe('banners.showAll');
+
+      TestBed.resetTestingModule();
+      await setup();
+      const small = create([makeBanner()], { total: 1 });
+      expect(small.nativeElement.querySelector('[data-testid="toggle-view"]')).toBeNull();
+    });
+
+    it('switches the view through the URL: ?view=all on, and back to the pages (the page number dropped)', async () => {
+      await setup();
+      const fixture = create([makeBanner()], { total: 41 });
+      const router = TestBed.inject(Router);
+
+      (fixture.nativeElement.querySelector('[data-testid="toggle-view"]') as HTMLButtonElement).click();
+      expect(router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { view: 'all', page: null }, queryParamsHandling: 'merge' }));
+
+      queryParams.next(convertToParamMap({ view: 'all' }));
+      flushAll(fixture);
+      (fixture.nativeElement.querySelector('[data-testid="toggle-view"]') as HTMLButtonElement).click();
+      expect(router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { view: null, page: null } }));
+
+      queryParams.next(convertToParamMap({}));
+      const back = httpMock.expectOne((r) => r.url === API);
+      expect(back.request.params.get('page')).toBe('1');
+      back.flush({ items: [makeBanner()], total: 41, page: 1, limit: 20 });
+    });
+
+    it('does not reload when only the folder changes in the all view', async () => {
+      await setupAll();
+      const fixture = TestBed.createComponent(BannersComponent);
+      fixture.detectChanges();
+      flushAll(fixture);
+
+      queryParams.next(convertToParamMap({ view: 'all', folder: '5' }));
+      httpMock.expectNone((r) => r.url === API);
+    });
+
+    it('is available to a reader too', async () => {
+      await setupAll('reader');
+      const fixture = TestBed.createComponent(BannersComponent);
+      fixture.detectChanges();
+      flushAll(fixture);
+
+      expect(fixture.nativeElement.querySelector('[data-testid="toggle-view"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="select-all"]')).toBeNull();
+    });
+
+    it('ticks every banner with "select all", not just the first page', async () => {
+      await setupAll();
+      const fixture = TestBed.createComponent(BannersComponent);
+      fixture.detectChanges();
+      flushAll(fixture);
+
+      (fixture.nativeElement.querySelector('[data-testid="select-all"]') as HTMLInputElement).click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['selectedCount']()).toBe(5);
+    });
+
+    it('renews the picture links by loading all the pages again when a picture fails', async () => {
+      await setupAll();
+      const fixture = TestBed.createComponent(BannersComponent);
+      fixture.detectChanges();
+      flushAll(fixture);
+
+      (fixture.nativeElement.querySelector('img') as HTMLImageElement).dispatchEvent(new Event('error'));
+
+      const again = httpMock.expectOne((r) => r.url === API && r.params.get('page') === '1');
+      again.flush({ items: [makeBanner({ id: 'a' })], total: 1, page: 1, limit: 2 });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelectorAll('[data-testid="banner-card"]')).toHaveLength(1);
+    });
+  });
 });

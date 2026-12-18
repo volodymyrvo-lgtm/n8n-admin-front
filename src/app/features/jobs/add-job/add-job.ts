@@ -6,6 +6,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   BOARD_OPTIONS,
   CreateJobFormValue,
+  hasBannerUpdateSwitch,
   isEmailHtmlUpdateStatus,
   isShortCommunicationStatus,
   JOB_TYPE_OPTIONS,
@@ -100,7 +101,7 @@ export class AddJobComponent implements  OnInit {
   protected readonly isUpdate = computed(() => this.selectedTaskStatus() === 'update');
 
   /**
-   * The two email-HTML-update statuses are the smallest jobs of all: the form shows only
+   * The email-HTML-update statuses are the smallest jobs of all: the form shows only
    * the task description (and the testing toggle that picks their test webhook), the other
    * fields are hidden and not sent - see JobsService.buildEmailHtmlUpdateBackendPayload.
    */
@@ -113,8 +114,8 @@ export class AddJobComponent implements  OnInit {
    */
   protected readonly isShortCommunication = computed(() => isShortCommunicationStatus(this.selectedTaskStatus()));
 
-  /** Only the welcome email update has the yes/no "banner update" switch. */
-  protected readonly isWelcomeEmailUpdate = computed(() => this.selectedTaskStatus() === 'welcome_email_html_update');
+  /** The welcome and the Churn 15 / Churn 30 updates have the yes/no "banner update" switch; the system one doesn't. */
+  protected readonly hasBannerSwitch = computed(() => hasBannerUpdateSwitch(this.selectedTaskStatus()));
 
   /**
    * Rule sets tagged for the currently selected job type - only those make
@@ -222,8 +223,8 @@ export class AddJobComponent implements  OnInit {
     taskDescription.updateValueAndValidity({ emitEvent: false });
     shortControls.forEach((control) => control.updateValueAndValidity({ emitEvent: false }));
 
-    // The banner switch only exists on the welcome email update - never keep a stale `true` from it.
-    if (!this.isWelcomeEmailUpdate()) {
+    // The banner switch only exists on some statuses - never keep a stale `true` from one that has it.
+    if (!this.hasBannerSwitch()) {
       this.form.controls.isBannerUpdate.setValue(false, { emitEvent: false });
     }
 

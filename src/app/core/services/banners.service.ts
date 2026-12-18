@@ -1,7 +1,8 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { from, map, mergeMap, Subscription, switchMap, toArray } from 'rxjs';
 import { environment } from '@env';
+import { SKIP_ERROR_TOAST } from '../interceptors/error-toast.interceptor';
 import {
   Banner,
   BannersQuery,
@@ -17,6 +18,9 @@ const BANNERS_URL = `${environment.apiBaseUrl}/banners`;
 /** Banners per page - the backend's default; kept low because every card loads a picture of up to a few hundred KB. */
 export const DEFAULT_BANNERS_LIMIT = 20;
 
+/** How many pages `loadAll` asks for at the same time. */
+const LOAD_ALL_CONCURRENCY = 4;
+
 /**
  * The design banners (`GET /banners`): a page of them at a time, newest
  * first, each with a temporary `imageUrl` for its picture.
@@ -24,6 +28,8 @@ export const DEFAULT_BANNERS_LIMIT = 20;
  * `imageUrl`s expire after about 10 minutes, so a page is never worth
  * caching - the page component simply asks again (`load`) when a picture
  * stops loading.
+ *
+ * `loadAll` is the "no pages" view: it collects every page into `banners`.
  */
 @Injectable({ providedIn: 'root' })
 export class BannersService {
@@ -78,6 +84,62 @@ export class BannersService {
         this.refreshing.set(false);
       },
     });
+  }
+
+  /**
+   * Loads ALL the banners into `banners`, newest first, with no paging: the
+   * first page tells how many there are, the rest are asked for a few at a
+   * time with the same `page`/`limit` params as `load` (so no larger limit
+   * than the backend is known to accept). Like `load`, a newer call cancels
+   * one still running, and `silent` keeps the list on screen while the picture
+   * links are renewed.
+   *
+   * A page that fails fails the whole load (`failed`, nothing half-shown); only
+   * the first request raises the error toast, so a dead backend doesn't pile
+   * several of them up. A banner that moved to another page while the pages were
+   * being fetched (a new one arrived) is listed once.
+   */
+  loadAll(options: { silent?: boolean } = {}): void {
+    this.request?.unsubscribe();
+    this.loading.set(!options.silent);
+    this.refreshing.set(!!options.silent);
+    this.failed.set(false);
+
+    const fetchPage = (page: number, quiet: boolean) =>
+      this.http.get<PaginatedBanners>(BANNERS_URL, {
+        params: new HttpParams().set('page', page).set('limit', DEFAULT_BANNERS_LIMIT),
+        context: quiet ? new HttpContext().set(SKIP_ERROR_TOAST, true) : undefined,
+      });
+
+    this.request = fetchPage(1, false)
+      .pipe(
+        switchMap((first) => {
+          const pages = first.limit > 0 ? Math.ceil(first.total / first.limit) : 1;
+          const rest = Array.from({ length: Math.max(0, pages - 1) }, (_, index) => index + 2);
+          return from(rest).pipe(
+            mergeMap((page) => fetchPage(page, true), LOAD_ALL_CONCURRENCY),
+            toArray(),
+            map((others) => ({ first, others })),
+          );
+        }),
+      )
+      .subscribe({
+        next: ({ first, others }) => {
+          const ordered = [first, ...others.sort((a, b) => a.page - b.page)];
+          const unique = new Map(ordered.flatMap((result) => result.items).map((banner) => [banner.id, banner]));
+          this.banners.set([...unique.values()]);
+          this.total.set(first.total);
+          this.page.set(1);
+          this.limit.set(first.limit);
+          this.loading.set(false);
+          this.refreshing.set(false);
+        },
+        error: () => {
+          this.failed.set(true);
+          this.loading.set(false);
+          this.refreshing.set(false);
+        },
+      });
   }
 
   /**

@@ -156,9 +156,14 @@
               {{ 'emailGeneration.mobile' | translate }}
             </button>
           </div>
-          @if (compiling()) {
-            <span class="email-field__hint" data-testid="compiling">{{ 'emailGeneration.compiling' | translate }}</span>
-          }
+          <div class="email-preview__actions">
+            @if (compiling()) {
+              <span class="email-field__hint" data-testid="compiling">{{ 'emailGeneration.compiling' | translate }}</span>
+            }
+            <button type="button" class="email-btn" data-testid="download-html" [disabled]="!canDownload()" (click)="downloadHtml()">
+              {{ 'emailGeneration.downloadHtml' | translate }}
+            </button>
+          </div>
         </div>
 
         @if (compiled(); as result) {

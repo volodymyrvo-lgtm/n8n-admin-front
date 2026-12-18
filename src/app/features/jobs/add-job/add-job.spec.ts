@@ -585,7 +585,15 @@ describe('AddJobComponent', () => {
     const WELCOME = { live: 'https://n8n.test/webhook/welcome', test: 'https://n8n.test/webhook-test/welcome' };
     const SYSTEM = { live: 'https://n8n.test/webhook/system', test: 'https://n8n.test/webhook-test/system' };
 
-    function setup(urls = { welcome_email_html_update: WELCOME, system_email_html_update: SYSTEM }) {
+    // Churn 15 / Churn 30 share the welcome webhooks.
+    const ALL_URLS = {
+      welcome_email_html_update: WELCOME,
+      system_email_html_update: SYSTEM,
+      churn_15_html_update: WELCOME,
+      churn_30_html_update: WELCOME,
+    };
+
+    function setup(urls = ALL_URLS) {
       // The record is created per test injector, so overwriting it here doesn't leak into other tests.
       Object.assign(TestBed.inject(EMAIL_HTML_UPDATE_WEBHOOK_URLS), urls);
       const fixture = TestBed.createComponent(AddJobComponent);
@@ -606,11 +614,109 @@ describe('AddJobComponent', () => {
 
     const FIELD_IDS = ['jobType', 'messageType', 'board', 'systemMessage', 'llm', 'mainRuleSet', 'glossary', 'toneOfVoiceRuleSet', 'humanizerRuleSet'];
 
-    it('offers both statuses', () => {
+    it('offers all four statuses', () => {
       const el = setup().nativeElement as HTMLElement;
       const options = Array.from(el.querySelectorAll('#taskStatus option')).map((o) => o.getAttribute('value'));
       expect(options).toContain('welcome_email_html_update');
       expect(options).toContain('system_email_html_update');
+      expect(options).toContain('churn_15_html_update');
+      expect(options).toContain('churn_30_html_update');
+    });
+
+    describe.each([
+      ['churn_15_html_update', WELCOME],
+      ['churn_30_html_update', WELCOME],
+    ] as const)('%s', (status, urls) => {
+      it('shows only the task description, the banner switch and the test toggle', () => {
+        const fixture = setup();
+        const el = selectStatus(fixture, status);
+
+        for (const id of FIELD_IDS) {
+          expect(el.querySelector('#' + id), id).toBeNull();
+        }
+        expect(el.querySelector('#taskDescription')).toBeTruthy();
+        expect(el.querySelector('[data-testid="is-banner-update"]')).toBeTruthy();
+        expect(el.querySelector('input[formControlName="isTesting"]')).toBeTruthy();
+      });
+
+      it('is valid with just a task description, and not without one', () => {
+        const fixture = setup();
+        selectStatus(fixture, status);
+        const form = fixture.componentInstance['form'];
+
+        expect(form.valid).toBe(false);
+        form.controls.taskDescription.setValue('Update footer');
+        expect(form.valid).toBe(true);
+      });
+
+      it('posts the small body with a real isBannerUpdate boolean to the welcome webhook', () => {
+        const fixture = setup();
+        selectStatus(fixture, status);
+        const form = fixture.componentInstance['form'];
+        form.controls.taskDescription.setValue('Update footer');
+        form.controls.isBannerUpdate.setValue(true);
+
+        fixture.componentInstance.submit();
+
+        const backendReq = httpMock.expectOne('http://localhost:3000/jobs');
+        expect(backendReq.request.body).toEqual({
+          steps: { step1: { status: 'pending' } },
+          taskStatus: status,
+          taskDescription: 'Update footer',
+          isBannerUpdate: true,
+        });
+        backendReq.flush({ id: 'job-1' });
+
+        const n8nReq = httpMock.expectOne(urls.live);
+        expect(n8nReq.request.body).toEqual({
+          taskStatus: status,
+          taskDescription: 'Update footer',
+          isBannerUpdate: true,
+          jobId: 'job-1',
+        });
+        n8nReq.flush({});
+      });
+
+      it('sends isBannerUpdate: false (not omitted) when the switch is off', () => {
+        const fixture = setup();
+        selectStatus(fixture, status);
+        fixture.componentInstance['form'].controls.taskDescription.setValue('Update footer');
+
+        fixture.componentInstance.submit();
+
+        const backendReq = httpMock.expectOne('http://localhost:3000/jobs');
+        expect(backendReq.request.body.isBannerUpdate).toBe(false);
+        backendReq.flush({ id: 'job-1' });
+        const n8nReq = httpMock.expectOne(urls.live);
+        expect(n8nReq.request.body.isBannerUpdate).toBe(false);
+        n8nReq.flush({});
+      });
+
+      it('uses the welcome test webhook when the testing toggle is on', () => {
+        const fixture = setup();
+        selectStatus(fixture, status);
+        const form = fixture.componentInstance['form'];
+        form.controls.taskDescription.setValue('Update footer');
+        form.controls.isTesting.setValue(true);
+
+        fixture.componentInstance.submit();
+
+        httpMock.expectOne('http://localhost:3000/jobs').flush({ id: 'job-3' });
+        httpMock.expectNone(urls.live);
+        httpMock.expectOne(urls.test).flush({});
+      });
+
+      it('tells the user when no webhook is configured, without calling n8n', () => {
+        const fixture = setup({ ...ALL_URLS, [status]: { live: '', test: '' } });
+        const toastError = vi.spyOn(TestBed.inject(ToastService), 'error');
+        selectStatus(fixture, status);
+        fixture.componentInstance['form'].controls.taskDescription.setValue('Update footer');
+
+        fixture.componentInstance.submit();
+
+        httpMock.expectOne('http://localhost:3000/jobs').flush({ id: 'job-4' });
+        expect(toastError).toHaveBeenCalledWith('addJob.n8nNotConfigured');
+      });
     });
 
     it('welcome_email_html_update shows only the task description, the banner switch and the test toggle', () => {
@@ -730,10 +836,7 @@ describe('AddJobComponent', () => {
     });
 
     it('tells the user when no webhook is configured for the status, without calling n8n', () => {
-      const fixture = setup({
-        welcome_email_html_update: { live: '', test: '' },
-        system_email_html_update: SYSTEM,
-      });
+      const fixture = setup({ ...ALL_URLS, welcome_email_html_update: { live: '', test: '' } });
       const toastError = vi.spyOn(TestBed.inject(ToastService), 'error');
       selectStatus(fixture, 'welcome_email_html_update');
       fixture.componentInstance['form'].controls.taskDescription.setValue('Update footer');

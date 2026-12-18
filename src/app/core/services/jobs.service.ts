@@ -14,6 +14,7 @@ import {
   CreateShortCommunicationN8nPayload,
   DesignJobRun,
   EmailHtmlUpdateStatus,
+  hasBannerUpdateSwitch,
   isEmailHtmlUpdateStatus,
   isShortCommunicationStatus,
   JobRun,
@@ -56,8 +57,9 @@ export interface WebhookUrls {
 }
 
 /**
- * Where the webhooks of the two email-HTML-update statuses come from (see .env.example:
- * WELCOME_EMAIL_HTML_UPDATE / SYSTEM_EMAIL_HTML_UPDATE and their TEST_ twins) - the
+ * Where the webhooks of the email-HTML-update statuses come from (see .env.example:
+ * WELCOME_EMAIL_HTML_UPDATE / SYSTEM_EMAIL_HTML_UPDATE and their TEST_ twins; the two
+ * Churn statuses share the welcome ones) - the
  * generated environment by default, swappable in tests. Optional like the SEO ones: a
  * blank value doesn't break the build, the job just isn't triggered and the user is told.
  */
@@ -65,16 +67,22 @@ export const EMAIL_HTML_UPDATE_WEBHOOK_URLS = new InjectionToken<Record<EmailHtm
   'EMAIL_HTML_UPDATE_WEBHOOK_URLS',
   {
     providedIn: 'root',
-    factory: () => ({
-      welcome_email_html_update: {
+    factory: () => {
+      const welcome: WebhookUrls = {
         live: environment.welcomeEmailHtmlUpdateWebhookUrl,
         test: environment.testWelcomeEmailHtmlUpdateWebhookUrl,
-      },
-      system_email_html_update: {
-        live: environment.systemEmailHtmlUpdateWebhookUrl,
-        test: environment.testSystemEmailHtmlUpdateWebhookUrl,
-      },
-    }),
+      };
+      return {
+        welcome_email_html_update: welcome,
+        system_email_html_update: {
+          live: environment.systemEmailHtmlUpdateWebhookUrl,
+          test: environment.testSystemEmailHtmlUpdateWebhookUrl,
+        },
+        // The Churn 15 / Churn 30 updates run in the same n8n workflow as the welcome one (the status in the body tells them apart).
+        churn_15_html_update: welcome,
+        churn_30_html_update: welcome,
+      };
+    },
   },
 );
 
@@ -233,9 +241,9 @@ export class JobsService {
   }
 
   /**
-   * Backend body of a `welcome_email_html_update` / `system_email_html_update` job: a
+   * Backend body of an email-HTML-update job (welcome / system / Churn 15 / Churn 30): a
    * pending step, the status and the task description - and `isBannerUpdate` (a real
-   * boolean) for the welcome one only; the system one never carries it.
+   * boolean) for the statuses with the banner switch; the system one never carries it.
    */
   buildEmailHtmlUpdateBackendPayload(
     value: CreateJobFormValue & { taskStatus: EmailHtmlUpdateStatus },
@@ -244,7 +252,7 @@ export class JobsService {
       steps: { step1: { status: 'pending' } },
       taskStatus: value.taskStatus,
       taskDescription: value.taskDescription,
-      ...(value.taskStatus === 'welcome_email_html_update' ? { isBannerUpdate: value.isBannerUpdate === true } : {}),
+      ...(hasBannerUpdateSwitch(value.taskStatus) ? { isBannerUpdate: value.isBannerUpdate === true } : {}),
     };
   }
 

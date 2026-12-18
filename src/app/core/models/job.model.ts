@@ -35,7 +35,7 @@ export interface JobRun {
   messageType: string;
   board: string;
   taskDescription: string;
-  /** Only on a `welcome_email_html_update` job: whether the banner is being updated as well. */
+  /** Only on a `welcome_email_html_update` / `churn_15_html_update` / `churn_30_html_update` job: whether the banner is being updated as well. */
   isBannerUpdate?: boolean | null;
   status: JobRunStatus;
   runDate: string | null;
@@ -75,6 +75,8 @@ export type TaskStatusOption =
   | 'localization'
   | 'welcome_email_html_update'
   | 'system_email_html_update'
+  | 'churn_15_html_update'
+  | 'churn_30_html_update'
   | 'short_communication_update';
 export const TASK_STATUS_OPTIONS: readonly TaskStatusOption[] = [
   'new',
@@ -82,19 +84,38 @@ export const TASK_STATUS_OPTIONS: readonly TaskStatusOption[] = [
   'localization',
   'welcome_email_html_update',
   'system_email_html_update',
+  'churn_15_html_update',
+  'churn_30_html_update',
   'short_communication_update',
 ];
 
 /**
- * The two "update the email HTML" task statuses. Unlike every other status they
- * have their own, tiny form (just the task description - plus `isBannerUpdate`
- * for the welcome one) and their own n8n webhooks, and they send a much smaller
- * body - see `CreateEmailHtmlUpdateBackendPayload` / `CreateEmailHtmlUpdateN8nPayload`.
+ * The "update the email HTML" task statuses: the welcome and system emails and the
+ * Churn 15 / Churn 30 ones. Unlike every other status they have their own, tiny form
+ * (just the task description - plus `isBannerUpdate` for all but the system one) and
+ * their own n8n webhooks, and they send a much smaller body - see
+ * `CreateEmailHtmlUpdateBackendPayload` / `CreateEmailHtmlUpdateN8nPayload`.
  */
-export type EmailHtmlUpdateStatus = Extract<TaskStatusOption, 'welcome_email_html_update' | 'system_email_html_update'>;
+export type EmailHtmlUpdateStatus = Extract<
+  TaskStatusOption,
+  'welcome_email_html_update' | 'system_email_html_update' | 'churn_15_html_update' | 'churn_30_html_update'
+>;
+
+/** Every email-HTML-update status, in the order they are listed. */
+export const EMAIL_HTML_UPDATE_STATUSES: readonly EmailHtmlUpdateStatus[] = [
+  'welcome_email_html_update',
+  'system_email_html_update',
+  'churn_15_html_update',
+  'churn_30_html_update',
+];
 
 export function isEmailHtmlUpdateStatus(status: string): status is EmailHtmlUpdateStatus {
-  return status === 'welcome_email_html_update' || status === 'system_email_html_update';
+  return (EMAIL_HTML_UPDATE_STATUSES as readonly string[]).includes(status);
+}
+
+/** The email-HTML-update statuses that carry the yes/no `isBannerUpdate` switch (everything but the system email). */
+export function hasBannerUpdateSwitch(status: string): boolean {
+  return isEmailHtmlUpdateStatus(status) && status !== 'system_email_html_update';
 }
 
 /**
@@ -202,7 +223,7 @@ export interface CreateJobFormValue {
   promptId: string | null;
   glossaryId: string | null;
   llm: string | null;
-  /** Only meaningful for `welcome_email_html_update` (always `false` otherwise). */
+  /** Only meaningful for the statuses with the banner switch (see `hasBannerUpdateSwitch`), always `false` otherwise. */
   isBannerUpdate: boolean;
   /** Only for `short_communication_update`: the picked notification (a `ShortCommunicationJobType`), `null` otherwise. */
   shortJobType: string | null;
@@ -234,7 +255,7 @@ export interface CreateJobBackendPayload {
 
 /**
  * Backend body of an email-HTML-update job: nothing but the status and the task
- * description, plus `isBannerUpdate` (a real `true`/`false`) for the welcome one.
+ * description, plus `isBannerUpdate` (a real `true`/`false`) for the statuses that have the banner switch.
  */
 export interface CreateEmailHtmlUpdateBackendPayload {
   steps: JobSteps;

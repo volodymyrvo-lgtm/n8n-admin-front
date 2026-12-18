@@ -22,6 +22,11 @@ import { BannerReplaceDialogComponent, BannerReplacement } from './banner-replac
  * Figma name, a status badge, the date, the file size and the job it
  * belongs to. The page number lives in the URL (`?page=`).
  *
+ * "Show all" (`?view=all`) drops the paging: every banner is loaded
+ * (`BannersService.loadAll`) and shown in one list, with the pager hidden;
+ * "Show pages" brings the paging back. Everything else on the page - ticking,
+ * sending, cancelling, replacing - works the same in both views.
+ *
  * The pictures come from temporary links (`imageUrl`, ~10 minutes): when
  * one stops loading the list is quietly requested again - once - for fresh
  * links; a picture that still fails after that (or a banner whose
@@ -78,6 +83,9 @@ export class BannersComponent {
     return banners.length > 0 && banners.every((banner) => this.selectedIds().has(banner.id));
   });
 
+  /** The "no pages" view (`?view=all`): every banner in one list. */
+  protected readonly showAll = signal(false);
+
   /** The destination folder chosen in the folder tree (`?folder=`); it doesn't filter the banners. */
   protected readonly selectedFolderId = signal<number | null>(null);
 
@@ -111,13 +119,15 @@ export class BannersComponent {
       const folder = Number(params.get('folder'));
       this.selectedFolderId.set(params.get('folder') !== null && Number.isInteger(folder) && folder >= 0 ? folder : null);
 
-      // Choosing a folder changes the URL too, but the banners shown don't depend on it - only a page change reloads.
+      // Choosing a folder changes the URL too, but the banners shown don't depend on it - only a page or view change reloads.
+      const all = params.get('view') === 'all';
       const page = Number(params.get('page'));
       const nextPage = Number.isInteger(page) && page >= 1 ? page : 1;
-      if (this.pageLoaded && nextPage === this.currentPage) {
+      if (this.pageLoaded && all === this.showAll() && (all || nextPage === this.currentPage)) {
         return;
       }
       this.pageLoaded = true;
+      this.showAll.set(all);
       this.currentPage = nextPage;
       this.reload();
     });
@@ -135,17 +145,35 @@ export class BannersComponent {
     // `?page=` beyond the last page (e.g. after the banners were cleaned up): move to the last one that exists.
     effect(() => {
       const service = this.bannersService;
-      if (!service.loading() && !service.failed() && service.banners().length === 0 && service.total() > 0 && this.currentPage > 1) {
+      if (!this.showAll() && !service.loading() && !service.failed() && service.banners().length === 0 && service.total() > 0 && this.currentPage > 1) {
         this.goToPage(this.totalPages(), true);
       }
     });
   }
 
-  /** Loads the current page with a loading state, forgetting earlier picture failures - on entering, on a page change and on "Refresh". */
+  /** Loads what is shown - the current page, or everything in the "no pages" view - with a loading state, forgetting earlier picture failures: on entering, on a page or view change and on "Refresh". */
   protected reload(): void {
     this.refreshedAfterImageError = false;
     this.brokenIds.set(new Set());
-    this.bannersService.load({ page: this.currentPage });
+    this.fetch();
+  }
+
+  /** Asks the backend for what is shown; `silent` renews it under the list without a loading state. */
+  private fetch(options: { silent?: boolean } = {}): void {
+    if (this.showAll()) {
+      this.bannersService.loadAll(options);
+    } else {
+      this.bannersService.load({ page: this.currentPage }, options);
+    }
+  }
+
+  /** Switches between the paged list and the one with every banner (`?view=all`, the page number is dropped). */
+  protected toggleShowAll(): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: this.showAll() ? null : 'all', page: null },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected goToPage(page: number, replaceUrl = false): void {
@@ -214,7 +242,7 @@ export class BannersComponent {
         // Fresh picture link (and name) without flashing the list.
         this.refreshedAfterImageError = false;
         this.brokenIds.set(new Set());
-        this.bannersService.load({ page: this.currentPage }, { silent: true });
+        this.fetch({ silent: true });
       },
       // The error toast already says why (not a PNG, too big, 403...); the dialog stays open so the file can be changed or retried.
       onError: () => undefined,
@@ -342,7 +370,7 @@ export class BannersComponent {
     if (!this.refreshedAfterImageError) {
       // The links probably expired: fetch fresh ones without flashing the list.
       this.refreshedAfterImageError = true;
-      this.bannersService.load({ page: this.currentPage }, { silent: true });
+      this.fetch({ silent: true });
       return;
     }
     this.brokenIds.update((ids) => new Set(ids).add(id));

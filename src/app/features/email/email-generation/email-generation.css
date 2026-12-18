@@ -209,6 +209,12 @@
   cursor: pointer;
 }
 
+.email-preview__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .email-devices {
   display: flex;
   gap: 6px;

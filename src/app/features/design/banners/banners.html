@@ -5,6 +5,18 @@
       <p class="page-subtitle">{{ 'banners.subtitle' | translate }}</p>
     </div>
     <div class="banners-actions">
+      @if (showAll() || bannersService.total() > bannersService.limit()) {
+        <button
+          type="button"
+          class="banners-btn"
+          data-testid="toggle-view"
+          [attr.aria-pressed]="showAll()"
+          [disabled]="bannersService.loading()"
+          (click)="toggleShowAll()"
+        >
+          {{ (showAll() ? 'banners.showPages' : 'banners.showAll') | translate }}
+        </button>
+      }
       @if (canSend() && bannersService.total() > 0) {
         <button
           type="button"
@@ -134,7 +146,11 @@
             </article>
           }
         </div>
-        <app-paginator [page]="bannersService.page()" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
+        @if (showAll()) {
+          <p class="banners-all-count" data-testid="all-count">{{ 'banners.allShown' | translate: { count: bannersService.banners().length } }}</p>
+        } @else {
+          <app-paginator [page]="bannersService.page()" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
+        }
       } @else {
         <app-empty-state [title]="'banners.emptyTitle' | translate" [description]="'banners.emptyDescription' | translate">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">

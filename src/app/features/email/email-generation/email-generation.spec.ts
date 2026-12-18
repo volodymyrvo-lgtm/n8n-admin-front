@@ -383,4 +383,60 @@ describe('EmailGenerationComponent', () => {
       expect(compile.mock.calls.at(-1)![0]).toContain('Second;Edited first;');
     });
   });
+
+  describe('downloading the HTML', () => {
+    let createObjectURL: ReturnType<typeof vi.fn>;
+    let revokeObjectURL: ReturnType<typeof vi.fn>;
+    let clicked: HTMLAnchorElement[];
+
+    beforeEach(() => {
+      createObjectURL = vi.fn(() => 'blob:email');
+      revokeObjectURL = vi.fn();
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+      clicked = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        clicked.push(this);
+      });
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is disabled until the email has been compiled, and enabled afterwards', async () => {
+      const fixture = await setup();
+      expect(q<HTMLButtonElement>(fixture, 'download-html')!.disabled).toBe(false);
+
+      type(q<HTMLInputElement>(fixture, 'field-title')!, 'Changed');
+      fixture.detectChanges();
+      expect(q<HTMLButtonElement>(fixture, 'download-html')!.disabled).toBe(true);
+
+      await settle(fixture);
+      expect(q<HTMLButtonElement>(fixture, 'download-html')!.disabled).toBe(false);
+    });
+
+    it('saves the compiled email as <template id>.html', async () => {
+      const fixture = await setup();
+      type(q<HTMLInputElement>(fixture, 'field-title')!, 'Changed');
+      await settle(fixture);
+
+      q<HTMLButtonElement>(fixture, 'download-html')!.click();
+
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      const blob = createObjectURL.mock.calls[0][0] as Blob;
+      expect(blob.type).toBe('text/html;charset=utf-8');
+      expect(await blob.text()).toBe((await compile.mock.results.at(-1)!.value).html);
+      expect(await blob.text()).toContain('Changed');
+      expect(clicked).toHaveLength(1);
+      expect(clicked[0].download).toBe('demo.html');
+      expect(clicked[0].getAttribute('href')).toBe('blob:email');
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:email');
+    });
+
+    it('downloads the email without the preview-only <base> tag', async () => {
+      const fixture = await setup();
+
+      q<HTMLButtonElement>(fixture, 'download-html')!.click();
+
+      expect(await (createObjectURL.mock.calls[0][0] as Blob).text()).not.toContain('<base');
+    });
+  });
 });

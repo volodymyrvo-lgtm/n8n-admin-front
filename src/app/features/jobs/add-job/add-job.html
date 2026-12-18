@@ -127,7 +127,7 @@
       </div>
     }
 
-    @if (isWelcomeEmailUpdate()) {
+    @if (hasBannerSwitch()) {
       <div class="form__field">
         <label class="toggle-row">
           <input type="checkbox" class="toggle-input" formControlName="isBannerUpdate" data-testid="is-banner-update" />
