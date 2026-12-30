@@ -101,6 +101,8 @@ export const environment = {
   testSeoN8nWebhookUrl: ${jsString(env.TEST_SEO_N8N_WEBHOOK_URL || '')},
   designN8nWebhookUrl: ${jsString(env.BANNERS_N8N_WEBHOOK_URL || '')},
   testDesignN8nWebhookUrl: ${jsString(env.BANNERS_TEST_N8N_WEBHOOK_URL || '')},
+  thumbnailsN8nWebhookUrl: ${jsString(env.THUMBNAILS_N8N_WEBHOOK_URL || '')},
+  testThumbnailsN8nWebhookUrl: ${jsString(env.TEST_THUMBNAILS_N8N_WEBHOOK_URL || '')},
   welcomeEmailHtmlUpdateWebhookUrl: ${jsString(env.WELCOME_EMAIL_HTML_UPDATE || '')},
   testWelcomeEmailHtmlUpdateWebhookUrl: ${jsString(env.TEST_WELCOME_EMAIL_HTML_UPDATE || '')},
   systemEmailHtmlUpdateWebhookUrl: ${jsString(env.SYSTEM_EMAIL_HTML_UPDATE || '')},

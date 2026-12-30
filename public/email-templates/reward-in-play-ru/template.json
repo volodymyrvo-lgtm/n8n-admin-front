@@ -7,7 +7,7 @@
       "key": "logo_url",
       "label": "Logo link",
       "type": "url",
-      "default": "https://example.com",
+      "default": "logo_url",
       "section": "Header"
     },
     {
@@ -21,7 +21,7 @@
       "key": "header_button_url",
       "label": "Button link",
       "type": "url",
-      "default": "https://example.com/play",
+      "default": "header_button_url",
       "section": "Header"
     },
     {
@@ -35,7 +35,7 @@
       "key": "banner_url",
       "label": "Banner link",
       "type": "url",
-      "default": "https://example.com/bonus",
+      "default": "banner_url",
       "section": "Banner"
     },
     {
@@ -65,7 +65,7 @@
       "key": "button_link",
       "label": "Button link",
       "type": "url",
-      "default": "https://example.com/claim",
+      "default": "main_cta_url",
       "section": "Main button",
       "hint": "Used for both buttons in the email."
     },

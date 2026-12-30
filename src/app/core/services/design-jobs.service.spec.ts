@@ -3,11 +3,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { vi } from 'vitest';
 import { DesignJobRun, CreateDesignJobFormValue, JobRun } from '../models/job.model';
-import { DESIGN_WEBHOOK_URLS, DesignJobsService } from './design-jobs.service';
+import { DESIGN_WEBHOOK_URLS, DesignJobsService, THUMBNAILS_WEBHOOK_URLS } from './design-jobs.service';
 
 const API = 'http://localhost:3000/jobs';
 const LIVE_URL = 'https://n8n.example/webhook/design';
 const TEST_URL = 'https://n8n.example/webhook-test/design';
+const THUMBS_LIVE_URL = 'https://n8n.example/webhook/thumbnails';
+const THUMBS_TEST_URL = 'https://n8n.example/webhook-test/thumbnails';
 
 const { mockSocket, ioMock } = vi.hoisted(() => {
   const socket = { on: vi.fn(), disconnect: vi.fn() };
@@ -37,7 +39,7 @@ function makeJob(overrides: Partial<DesignJobRun> = {}): DesignJobRun {
 }
 
 function makeFormValue(overrides: Partial<CreateDesignJobFormValue> = {}): CreateDesignJobFormValue {
-  return { taskDescription: 'Autumn promo banner, 1200x628', isTesting: false, ...overrides };
+  return { taskDescription: 'Autumn promo banner, 1200x628', generationType: 'banners', isTesting: false, ...overrides };
 }
 
 function updatedHandler(): (job: JobRun | DesignJobRun) => void {
@@ -51,9 +53,17 @@ function updatedHandler(): (job: JobRun | DesignJobRun) => void {
 describe('DesignJobsService', () => {
   let httpMock: HttpTestingController;
 
-  function setup(webhooks = { live: LIVE_URL, test: TEST_URL }): DesignJobsService {
+  function setup(
+    webhooks = { live: LIVE_URL, test: TEST_URL },
+    thumbnails = { live: THUMBS_LIVE_URL, test: THUMBS_TEST_URL },
+  ): DesignJobsService {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DESIGN_WEBHOOK_URLS, useValue: webhooks }],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DESIGN_WEBHOOK_URLS, useValue: webhooks },
+        { provide: THUMBNAILS_WEBHOOK_URLS, useValue: thumbnails },
+      ],
     });
     httpMock = TestBed.inject(HttpTestingController);
     return TestBed.inject(DesignJobsService);
@@ -138,6 +148,36 @@ describe('DesignJobsService', () => {
 
       httpMock.expectOne(`${API}/design`).flush(makeJob());
       httpMock.expectOne(TEST_URL).flush({});
+    });
+
+    it('sends a thumbnails job to the thumbnails webhooks with the very same body', () => {
+      const service = setup();
+      service.createJob(makeFormValue({ generationType: 'thumbnails' }));
+
+      const backend = httpMock.expectOne(`${API}/design`);
+      expect(backend.request.body).toEqual({ taskDescription: 'Autumn promo banner, 1200x628' });
+      backend.flush(makeJob({ id: 'thumb-1' }));
+      httpMock.expectNone(LIVE_URL);
+      const live = httpMock.expectOne(THUMBS_LIVE_URL);
+      expect(live.request.body).toEqual({ taskDescription: 'Autumn promo banner, 1200x628', jobId: 'thumb-1' });
+      live.flush({});
+
+      service.createJob(makeFormValue({ generationType: 'thumbnails', isTesting: true }));
+      httpMock.expectOne(`${API}/design`).flush(makeJob());
+      httpMock.expectNone(TEST_URL);
+      httpMock.expectOne(THUMBS_TEST_URL).flush({});
+    });
+
+    it('says so when only the thumbnails webhook is missing, and still uses the banners one for banners', () => {
+      const service = setup({ live: LIVE_URL, test: TEST_URL }, { live: '', test: '' });
+      const onN8nNotConfigured = vi.fn();
+      service.createJob(makeFormValue({ generationType: 'thumbnails' }), { onN8nNotConfigured });
+      httpMock.expectOne(`${API}/design`).flush(makeJob());
+      expect(onN8nNotConfigured).toHaveBeenCalledTimes(1);
+
+      service.createJob(makeFormValue());
+      httpMock.expectOne(`${API}/design`).flush(makeJob());
+      httpMock.expectOne(LIVE_URL).flush({});
     });
 
     it('does not call the webhook, and reports the backend error, when the backend rejects the job', () => {

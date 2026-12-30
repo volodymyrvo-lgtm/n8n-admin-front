@@ -485,9 +485,17 @@ export interface PaginatedDesignJobRuns {
 /** The design form's limit on the task description. */
 export const DESIGN_TASK_DESCRIPTION_MAX_LENGTH = 2000;
 
-/** The new-design-job form's values: the task description, plus `isTesting` that only picks which n8n webhook is triggered. */
+/** What a design job generates. It only picks the n8n webhook (banners or thumbnails) - the body and the backend route are the same. */
+export type DesignGenerationType = 'banners' | 'thumbnails';
+export const DESIGN_GENERATION_TYPES: readonly DesignGenerationType[] = ['banners', 'thumbnails'];
+
+/**
+ * The new-design-job form's values: the task description, what to generate (`generationType` only picks the n8n
+ * webhook) and `isTesting`, which only picks the test one of the two.
+ */
 export interface CreateDesignJobFormValue {
   taskDescription: string;
+  generationType: DesignGenerationType;
   isTesting: boolean;
 }
 

@@ -4,6 +4,7 @@
   "scripts": {
     "ng": "ng",
     "env:generate": "node scripts/generate-env.js",
+    "churn:run": "node scripts/run-churn-jobs.js",
     "email-templates:index": "node scripts/generate-email-templates-index.js",
     "prestart": "npm run env:generate && npm run email-templates:index",
     "start": "ng serve",

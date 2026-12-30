@@ -6,6 +6,17 @@
 
   <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <div class="form__field">
+      <label class="field-label" for="designGenerationType">{{ 'designAdd.generationType' | translate }}</label>
+      <div class="field-control">
+        <select id="designGenerationType" formControlName="generationType">
+          @for (type of generationTypes; track type) {
+            <option [value]="type">{{ 'designAdd.generationTypes.' + type | translate }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="form__field">
       <label class="field-label" for="designTaskDescription">{{ 'designAdd.taskDescription' | translate }}</label>
       <div
         class="field-textarea"

@@ -8,6 +8,7 @@ import {
   CreateDesignJobFormValue,
   CreateDesignJobN8nPayload,
   CreateDesignJobPayload,
+  DesignGenerationType,
   JobRun,
   PaginatedDesignJobRuns,
   SeoJobRun,
@@ -32,6 +33,12 @@ export const DESIGN_WEBHOOK_URLS = new InjectionToken<DesignWebhookUrls>('DESIGN
   factory: () => ({ live: environment.designN8nWebhookUrl, test: environment.testDesignN8nWebhookUrl }),
 });
 
+/** Where the thumbnails webhooks come from - same shape as `DESIGN_WEBHOOK_URLS`, which stays the banners one. */
+export const THUMBNAILS_WEBHOOK_URLS = new InjectionToken<DesignWebhookUrls>('THUMBNAILS_WEBHOOK_URLS', {
+  providedIn: 'root',
+  factory: () => ({ live: environment.thumbnailsN8nWebhookUrl, test: environment.testThumbnailsN8nWebhookUrl }),
+});
+
 export interface DesignJobsQuery {
   page?: number;
   limit?: number;
@@ -44,7 +51,7 @@ export interface CreateDesignJobCallbacks {
   onBackendError?: () => void;
   /** The record exists, but the separate n8n trigger request failed. */
   onN8nError?: () => void;
-  /** The record exists, but no webhook URL is configured (BANNERS_N8N_WEBHOOK_URL / BANNERS_TEST_N8N_WEBHOOK_URL), so nothing was triggered. */
+  /** The record exists, but the webhook URL is not configured (BANNERS_* / THUMBNAILS_* in .env), so nothing was triggered. */
   onN8nNotConfigured?: () => void;
 }
 
@@ -53,7 +60,8 @@ export interface CreateDesignJobCallbacks {
  * SEO ones, told apart by `kind` - this service only ever asks for and shows
  * `kind=design`, and ignores websocket updates of any other kind.
  *
- * A design job is just a task description, and the body is the same for both
+ * A design job is just a task description (banners or thumbnails - the type only
+ * picks the n8n webhook), and the body is the same for both
  * sides: `POST /jobs/design` on our backend first (so the job is tracked and
  * listed), then - once the backend has assigned the id - a best-effort POST of
  * that same body (plus the `jobId`) to the n8n webhook that actually runs it.
@@ -62,7 +70,8 @@ export interface CreateDesignJobCallbacks {
 export class DesignJobsService {
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
-  private readonly webhooks = inject(DESIGN_WEBHOOK_URLS);
+  private readonly bannersWebhooks = inject(DESIGN_WEBHOOK_URLS);
+  private readonly thumbnailsWebhooks = inject(THUMBNAILS_WEBHOOK_URLS);
   private socket: Socket | null = null;
 
   /** The loaded page of design jobs, newest first as the backend returns them. */
@@ -107,7 +116,8 @@ export class DesignJobsService {
         this.jobs.update((jobs) => [created, ...jobs]);
         callbacks?.onBackendSuccess?.(created);
 
-        const url = value.isTesting ? this.webhooks.test : this.webhooks.live;
+        const webhooks = this.webhooksOf(value.generationType);
+        const url = value.isTesting ? webhooks.test : webhooks.live;
         if (!url) {
           callbacks?.onN8nNotConfigured?.();
           return;
@@ -118,6 +128,10 @@ export class DesignJobsService {
       },
       error: () => callbacks?.onBackendError?.(),
     });
+  }
+
+  private webhooksOf(type: DesignGenerationType): DesignWebhookUrls {
+    return type === 'thumbnails' ? this.thumbnailsWebhooks : this.bannersWebhooks;
   }
 
   /**

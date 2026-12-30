@@ -679,7 +679,12 @@
   },
   "designAdd": {
     "title": "Add Design Job",
-    "subtitle": "Describe the banner you need and trigger its generation via n8n.",
+    "subtitle": "Describe the banner or thumbnail you need and trigger its generation via n8n.",
+    "generationType": "Generate",
+    "generationTypes": {
+      "banners": "Banners",
+      "thumbnails": "Thumbnails"
+    },
     "taskDescription": "Task description",
     "taskDescriptionPlaceholder": "Describe what should be designed",
     "taskDescriptionError": "Task description is required",
@@ -691,7 +696,7 @@
       "created": "Design job created"
     },
     "n8nError": "Job saved, but the n8n trigger failed",
-    "n8nNotConfigured": "Job saved, but the design n8n webhook is not configured"
+    "n8nNotConfigured": "Job saved, but the n8n webhook for this generation type is not configured"
   },
   "banners": {
     "title": "Banners",

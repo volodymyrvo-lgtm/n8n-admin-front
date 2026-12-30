@@ -5,13 +5,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideTranslateService } from '@ngx-translate/core';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
-import { DESIGN_WEBHOOK_URLS } from '../../../core/services/design-jobs.service';
+import { DESIGN_WEBHOOK_URLS, THUMBNAILS_WEBHOOK_URLS } from '../../../core/services/design-jobs.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { AddDesignJobComponent } from './add-design-job';
 
 const API = 'http://localhost:3000';
 const LIVE_URL = 'https://n8n.example/webhook/design';
 const TEST_URL = 'https://n8n.example/webhook-test/design';
+const THUMBS_LIVE_URL = 'https://n8n.example/webhook/thumbnails';
+const THUMBS_TEST_URL = 'https://n8n.example/webhook-test/thumbnails';
 
 function createdJob(overrides: Record<string, unknown> = {}) {
   return {
@@ -43,6 +45,7 @@ describe('AddDesignJobComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: DESIGN_WEBHOOK_URLS, useValue: webhooks },
+        { provide: THUMBNAILS_WEBHOOK_URLS, useValue: { live: THUMBS_LIVE_URL, test: THUMBS_TEST_URL } },
         { provide: AuthService, useValue: { getToken: () => 't' } },
       ],
     });
@@ -70,13 +73,44 @@ describe('AddDesignJobComponent', () => {
     httpMock.verify();
   });
 
-  it('is made of the task description and the testing toggle - nothing else', () => {
+  it('is made of the generation type, the task description and the testing toggle - nothing else', () => {
     const fixture = setup();
     const el: HTMLElement = fixture.nativeElement;
 
-    expect(el.querySelectorAll('textarea, select, input[type="text"]').length).toBe(1);
+    expect(el.querySelectorAll('textarea, select, input[type="text"]').length).toBe(2);
     expect(el.querySelector('#designTaskDescription')).not.toBeNull();
+    const select = el.querySelector('#designGenerationType') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(['banners', 'thumbnails']);
+    expect(select.value).toBe('banners');
     expect(el.querySelectorAll('input[type="checkbox"]').length).toBe(1);
+  });
+
+  it('sends a thumbnails job to the thumbnails webhook, with the same bodies as a banner', () => {
+    const fixture = setup();
+    fill(fixture, 'Autumn thumbnail');
+    const select = (fixture.nativeElement as HTMLElement).querySelector('#designGenerationType') as HTMLSelectElement;
+    select.value = 'thumbnails';
+    select.dispatchEvent(new Event('change'));
+    submit(fixture);
+
+    const req = httpMock.expectOne(`${API}/jobs/design`);
+    expect(req.request.body).toEqual({ taskDescription: 'Autumn thumbnail' });
+    req.flush(createdJob());
+    httpMock.expectNone(LIVE_URL);
+    const hook = httpMock.expectOne(THUMBS_LIVE_URL);
+    expect(hook.request.body).toEqual({ taskDescription: 'Autumn thumbnail', jobId: 'design-1' });
+    hook.flush({});
+  });
+
+  it('uses the thumbnails test webhook when the testing toggle is on', () => {
+    const fixture = setup();
+    fill(fixture, 'Autumn thumbnail');
+    fixture.componentInstance['form'].controls.generationType.setValue('thumbnails');
+    fixture.componentInstance['form'].controls.isTesting.setValue(true);
+    submit(fixture);
+
+    httpMock.expectOne(`${API}/jobs/design`).flush(createdJob());
+    httpMock.expectOne(THUMBS_TEST_URL).flush({});
   });
 
   it('does not submit an empty or whitespace-only description and shows the error', () => {

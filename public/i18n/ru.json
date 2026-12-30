@@ -679,7 +679,12 @@
   },
   "designAdd": {
     "title": "Добавить джобу дизайна",
-    "subtitle": "Опишите нужный баннер и запустите его генерацию через n8n.",
+    "subtitle": "Опишите нужный баннер или thumbnail и запустите его генерацию через n8n.",
+    "generationType": "Генерировать",
+    "generationTypes": {
+      "banners": "Баннеры",
+      "thumbnails": "Thumbnails"
+    },
     "taskDescription": "Описание задачи",
     "taskDescriptionPlaceholder": "Опишите, что нужно сделать",
     "taskDescriptionError": "Описание задачи обязательно",
@@ -691,7 +696,7 @@
       "created": "Джоба дизайна создана"
     },
     "n8nError": "Джоба сохранена, но n8n-триггер не сработал",
-    "n8nNotConfigured": "Джоба сохранена, но n8n-вебхук дизайна не настроен"
+    "n8nNotConfigured": "Джоба сохранена, но n8n-вебхук для этого типа генерации не настроен"
   },
   "banners": {
     "title": "Баннеры",

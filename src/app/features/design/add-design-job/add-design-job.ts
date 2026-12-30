@@ -2,7 +2,12 @@ import { Component, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { DESIGN_TASK_DESCRIPTION_MAX_LENGTH, CreateDesignJobFormValue } from '../../../core/models/job.model';
+import {
+  DESIGN_GENERATION_TYPES,
+  DESIGN_TASK_DESCRIPTION_MAX_LENGTH,
+  CreateDesignJobFormValue,
+  DesignGenerationType,
+} from '../../../core/models/job.model';
 import { DesignJobsService } from '../../../core/services/design-jobs.service';
 import { ToastService } from '../../../core/services/toast.service';
 
@@ -18,9 +23,10 @@ function trimmedText(maxLength: number) {
 }
 
 /**
- * Form for a new design job: just the task description - the same
+ * Form for a new design job: the task description - the same
  * body goes to our backend (`POST /jobs/design`) and to the n8n webhook -
- * plus the "testing" toggle that sends the n8n trigger to the test webhook.
+ * what to generate (banners or thumbnails, which only picks the webhook)
+ * and the "testing" toggle that sends the n8n trigger to the test webhook.
  */
 @Component({
   selector: 'app-add-design-job',
@@ -38,8 +44,11 @@ export class AddDesignJobComponent {
 
   protected readonly taskDescriptionMaxLength = DESIGN_TASK_DESCRIPTION_MAX_LENGTH;
 
+  protected readonly generationTypes = DESIGN_GENERATION_TYPES;
+
   protected readonly form = this.fb.nonNullable.group({
     taskDescription: ['', trimmedText(DESIGN_TASK_DESCRIPTION_MAX_LENGTH)],
+    generationType: ['banners' as DesignGenerationType],
     isTesting: [false],
   });
 
